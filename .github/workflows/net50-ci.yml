@@ -1,0 +1,40 @@
+name: net50 core CI
+
+on:
+  push:
+    branches:
+      - net50
+  pull_request:
+    paths:
+      - "net50/**"
+      - "SSMP/SSMP/Networking/Net50*"
+      - "SSMP/SSMP/Game/Client/Entity/Entity.Net50.cs"
+      - ".github/workflows/net50-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "9.0.x"
+
+      - name: Restore net50
+        run: dotnet restore net50/Net50.sln
+
+      - name: Test net50 core
+        run: dotnet test net50/Net50.Tests/Net50.Tests.csproj -c Release --no-restore
+
+      - name: Run 50 ms network profiles
+        run: dotnet run --project net50/Net50.Smoke/Net50.Smoke.csproj -c Release --no-restore -- all
+
+      - name: Build Steam probe
+        run: dotnet build net50/Net50.SteamProbe/Net50.SteamProbe.csproj -c Release --no-restore

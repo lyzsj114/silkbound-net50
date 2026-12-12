@@ -22,12 +22,14 @@ internal static class FsmActionHooks {
     /// Dictionary mapping types (subtypes of <see cref="FsmStateAction"/>) to an hook class.
     /// </summary>
     private static readonly Dictionary<Type, FsmActionHook> TypeEvents;
+    private static readonly Dictionary<Type, FsmActionHook> ExitTypeEvents;
 
     /// <summary>
     /// List of all registered hooks. Used to loop over and remove all.
     /// </summary>
     // ReSharper disable once CollectionNeverQueried.Local
     private static readonly List<Hook> Hooks;
+    private static readonly List<Hook> ExitHooks;
 
     /// <summary>
     /// The classes whose own "OnEnter" is hooked. A type that inherits its "OnEnter" shares that hook: a second hook on
@@ -35,6 +37,7 @@ internal static class FsmActionHooks {
     /// PlayAudioEventBase's, so each was sent twice and the second copy of a random sound picked its own clip).
     /// </summary>
     private static readonly HashSet<Type> HookedOnEnters;
+    private static readonly HashSet<Type> HookedOnExits;
     private static readonly HashSet<Type> GenericEntries = new();
     private static ILHook? _genericEntryHook;
 
@@ -45,8 +48,11 @@ internal static class FsmActionHooks {
 
     static FsmActionHooks() {
         TypeEvents = new Dictionary<Type, FsmActionHook>();
+        ExitTypeEvents = new Dictionary<Type, FsmActionHook>();
         Hooks = new List<Hook>();
+        ExitHooks = new List<Hook>();
         HookedOnEnters = new HashSet<Type>();
+        HookedOnExits = new HashSet<Type>();
     }
 
     /// <summary>
@@ -100,6 +106,26 @@ internal static class FsmActionHooks {
         fsmActionHook.HookEvent += action;
     }
 
+    /// <summary>
+    /// Registers a callback when an action's own <see cref="FsmStateAction.OnExit"/> runs.
+    /// Actions whose OnExit is the empty base implementation are ignored.
+    /// </summary>
+    public static void RegisterFsmStateActionExitType(Type type, Action<FsmStateAction> action) {
+        if (!ExitTypeEvents.TryGetValue(type, out var fsmActionHook)) {
+            fsmActionHook = new FsmActionHook();
+            var onExitMethodInfo = type.GetMethod("OnExit");
+            if (onExitMethodInfo != null &&
+                onExitMethodInfo.DeclaringType != typeof(FsmStateAction) &&
+                HookedOnExits.Add(onExitMethodInfo.DeclaringType!)) {
+                ExitHooks.Add(new Hook(onExitMethodInfo, OnActionExited));
+            }
+
+            ExitTypeEvents.Add(type, fsmActionHook);
+        }
+
+        fsmActionHook.HookEvent += action;
+    }
+
     private static void HookGenericEntryDispatch(ILContext il) {
         var cursor = new ILCursor(il);
         cursor.GotoNext(i => i.MatchCallvirt<FsmStateAction>(nameof(FsmStateAction.OnEnter)));
@@ -121,6 +147,17 @@ internal static class FsmActionHooks {
         
         if (!TypeEvents.TryGetValue(self.GetType(), out var fsmActionHook)) {
             Logger.Warn("Hook was fired but no associated hook class was found");
+            return;
+        }
+
+        fsmActionHook.InvokeEvent(self);
+    }
+
+    private static void OnActionExited(Action<FsmStateAction> orig, FsmStateAction self) {
+        orig(self);
+
+        if (!ExitTypeEvents.TryGetValue(self.GetType(), out var fsmActionHook)) {
+            Logger.Warn("Exit hook was fired but no associated hook class was found");
             return;
         }
 
@@ -156,6 +193,9 @@ internal static class FsmActionHooks {
     /// </summary>
     private static void ResetHooks() {
         foreach (var actionHook in TypeEvents.Values) {
+            actionHook.Clear();
+        }
+        foreach (var actionHook in ExitTypeEvents.Values) {
             actionHook.Clear();
         }
     }

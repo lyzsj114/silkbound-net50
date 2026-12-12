@@ -11,6 +11,7 @@ using SSMP.Game.Client.Entity;
 using SSMP.Game.Client.Save.Complex;
 using SSMP.Game.Settings;
 using SSMP.Networking.Client;
+using SSMP.Networking;
 using SSMP.Networking.Packet.Data;
 using SSMP.Serialization;
 using SSMP.Util;
@@ -859,7 +860,8 @@ internal class SaveManager {
     /// </param>
     private void CheckSendSaveUpdate(string name, Func<byte[]> encodeFunc, Func<byte[]>? deltaEncodeFunc = null) {
         // If we are not connected or the 'permadeathMode' is 2, meaning we have broken/lost Steel Soul
-        if (!_netClient.IsConnected || PlayerData.instance.GetInt("permadeathMode") == 2) {
+        if ((!_netClient.IsConnected && !Net50Runtime.IsRunning) ||
+            PlayerData.instance.GetInt("permadeathMode") == 2) {
             return;
         }
 
@@ -989,6 +991,7 @@ internal class SaveManager {
     /// ClaimHooks.MarkerFor).</param>
     /// <param name="delta">Whether the value is a change to add rather than the new value.</param>
     private void SendSaveUpdate(ushort index, byte[] value, string claim, bool delta = false) {
+        Net50Runtime.PublishSaveUpdate(index, value, claim, delta);
         _netClient.UpdateManager.SetSaveUpdate(
             index, value, _held.Add(index, value, delta, Time.unscaledTimeAsDouble, claim), claim
         );

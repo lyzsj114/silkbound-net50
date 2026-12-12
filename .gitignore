@@ -2,3 +2,8 @@ bin/
 obj/
 .vs/
 *.user
+
+# Local release inputs and generated packages
+.cache/
+artifacts/
+release/

@@ -388,6 +388,7 @@ internal class ClientManager : IClientManager {
         _commandManager.RegisterCommand(new AddonCommand(_addonManager, _netClient));
         _commandManager.RegisterCommand(new DebugCommand());
         _commandManager.RegisterCommand(new InviteCommand());
+        _commandManager.RegisterCommand(new Net50Command(_entityManager, _saveManager));
     }
 
     /// <summary>

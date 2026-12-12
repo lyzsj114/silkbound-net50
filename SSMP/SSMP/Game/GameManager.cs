@@ -2,6 +2,7 @@
 using SSMP.Game.Server;
 using SSMP.Game.Settings;
 using SSMP.Networking.Client;
+using SSMP.Networking;
 using SSMP.Networking.Packet;
 using SSMP.Networking.Server;
 using SSMP.Ui;
@@ -90,6 +91,7 @@ internal class GameManager {
         _uiManager.Initialize();
         _serverManager.Initialize();
         _clientManager.Initialize(_serverManager);
+        Net50Runtime.RunStartupProbeIfRequested();
     }
 
     /// <summary>
@@ -97,6 +99,8 @@ internal class GameManager {
     /// </summary>
     public void Shutdown() {
         Logging.Logger.Info("GameManager: Shutting down...");
+
+        Net50Runtime.Stop();
 
         // Stop client first to disconnect from any server
         _clientManager.Disconnect();

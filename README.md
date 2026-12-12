@@ -6,6 +6,11 @@
 
 <p align="center"><strong>Play all of Hollow Knight: Silksong together, from the opening to the credits.</strong></p>
 
+> **Experimental `net50` build:** this branch adds the Steam Sockets networking and
+> deterministic synchronization work described in [`net50/README.md`](net50/README.md).
+> Download `SilkboundNet50-<version>.zip` from Releases, not the upstream stable
+> launcher. Both players must install the exact same net50 release.
+
 <p align="center">
   <a href="https://ko-fi.com/dahshan228"><img src="https://img.shields.io/badge/Ko--fi-Support_Silkbound-499ea3?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Support Silkbound on Ko-fi" /></a>
 </p>
@@ -78,38 +83,49 @@ for Silksong, and continues [Silksong Together](https://github.com/Ceplargo/Silk
 - When players are in the same cutscene, a skip by anyone skips it for everyone in it.
 - The multiplayer menus are built from the game's own menu screens and work with a controller.
 
-## Install
+## Install the experimental Net50 build
 
-You need Windows 10 or 11 and Hollow Knight: Silksong on Steam or the Xbox app (Game Pass). **Everyone who plays
-together needs the same version of Silkbound**, and the launcher keeps you on the latest one.
+This branch currently targets Windows and the Steam version of Silksong 1.1.
+Both players must install the same `SilkboundNet50-<version>.zip`; mixing net50
+and upstream versions is not a valid test.
 
-### With the launcher (recommended)
+### Recommended: packaged installer
 
-1. Download `SilkboundLauncher.exe` from the [latest release](../../releases/latest) and run it. Windows may warn
-   that it is from an unknown publisher: choose More info, then Run anyway.
-2. The launcher finds your Steam or Game Pass copy of the game (or choose its folder with Browse Folder).
-3. Press **Install**. When a new version comes out, the launcher offers the update: press it and you're current.
-   The launcher keeps itself up to date too.
-4. Press **Play** in the launcher to start Silksong with Silkbound. Starting the game from Steam or the Xbox app (or
-   **Play Vanilla**) runs the normal game, untouched.
+1. Download `SilkboundNet50-<version>.zip` and its `.sha256` file from Releases.
+2. Close Silksong and Steam.
+3. Extract the ZIP and run PowerShell in that folder:
 
-The launcher can also back up your saves, set your multiplayer name and dress colour, and open the latest log and
-F9 bug marks for a report. It keeps your settings and marks across updates.
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\install.ps1
+   ```
 
-### By hand
+4. The installer finds the Steam game, backs up saves and the previous plugins,
+   verifies the package hash when available, and installs the complete
+   BepInEx/net50 package.
+5. Start Silksong normally from Steam. Open chat with `Y`, then use
+   `/net50 hostlobby` and `/net50 invite`.
 
-1. Back up your saves: copy `%USERPROFILE%\AppData\LocalLow\Team Cherry\Hollow Knight Silksong` somewhere safe.
-2. Download `SilksongCoop-<version>.zip` from the [latest release](../../releases/latest).
-3. Close the game and unzip everything into the game folder, so that `winhttp.dll` sits next to
-   `Hollow Knight Silksong.exe`.
-   - Steam: right-click the game, then Manage, then Browse local files.
-   - Game Pass: in the Xbox app, open the game's ... menu, then Manage, Files, Browse (usually
-     `C:\XboxGames\Hollow Knight- Silksong\Content`).
-4. Start the game. The main menu now shows **Start Multiplayer**. If it doesn't, your antivirus probably removed
-   `winhttp.dll`: allow it, unzip again and restart. On Steam, keep the Steam overlay on.
+To update another machine later:
 
-The zip's `INSTALL.txt` has the full guide, with troubleshooting. To update by hand, unzip the new version the same
-way.
+```powershell
+powershell -ExecutionPolicy Bypass `
+  -File .\install.ps1 `
+  -Repository <owner>/silkbound-net50
+```
+
+Do not use the upstream Silkbound Launcher for this build. It follows the stable
+upstream repository and would replace the experimental DLLs.
+
+### Manual install
+
+1. Back up `%USERPROFILE%\AppData\LocalLow\Team Cherry\Hollow Knight Silksong`.
+2. Close the game and unzip the release into the folder containing
+   `Hollow Knight Silksong.exe`, so that `winhttp.dll` is beside it.
+3. Start the game from Steam. The log should contain
+   `net50 startup probe` only when that probe is explicitly enabled.
+
+The release directory contains `NET50-README.txt`, `VERSION.txt`,
+`SOURCE.txt`, `SHA256SUMS.txt` and the generated file manifest.
 
 ## Play
 
@@ -155,7 +171,9 @@ Please report Silkbound problems here, not to the authors of SSMP or Silksong To
 
 ## Uninstall
 
-With the launcher: Versions, then Uninstall Silkbound. By hand: close the game. In the game folder, delete the `BepInEx` folder, `winhttp.dll`, `doorstop_config.ini` and
+For the net50 package, run `uninstall.ps1` after closing the game. It moves the
+installed files into `Documents\SilkboundNet50-Backups` before removing them.
+By hand: close the game. In the game folder, delete the `BepInEx` folder, `winhttp.dll`, `doorstop_config.ini` and
 `.doorstop_version`. Then delete the `ssmp` folder in
 `%USERPROFILE%\AppData\LocalLow\Team Cherry\Hollow Knight Silksong\<number>\`. The game's own files are never changed.
 
@@ -168,15 +186,21 @@ With the launcher: Versions, then Uninstall Silkbound. By hand: close the game. 
 | `Launcher/`, `Launcher.Tests/` | The Windows launcher (WPF and WebView2) and its tests. It plays the game's own menu sounds from your install; no game files are in this repo. | MIT (`LICENSE`); fonts SIL OFL (`Launcher/wwwroot/fonts`) |
 | `SSMP/` | A modified copy of [SSMP](https://github.com/Extremelyd1/SSMP), from its `world-sync` branch (commit `b62a2f4`). Every change is listed in `SSMP/CHANGES-COOP.md`. | LGPL-2.1 (`SSMP/LICENSE`) |
 
-You need the .NET 9 SDK. The game's reference assemblies come from NuGet (`Silksong.GameLibs`).
+You need the .NET 9 SDK and a licensed Silksong 1.1 installation. Copy
+`SSMP/SSMP/LocalBuildProperties_example.props` to
+`SSMP/SSMP/LocalBuildProperties.props` and set `GameLibsDir` to the game's
+`Hollow Knight Silksong_Data\Managed` directory. The local file is gitignored.
+Hosted GitHub Actions still tests the engine-independent net50 layer with the
+published reference package, but final game DLLs must be built locally.
 
-```
+```powershell
 dotnet build SSMP/SSMP.sln -c Release          # SSMP/bin/Release/netstandard2.1/SSMP.dll
 dotnet build BossRule/BossRule.csproj -c Release
 dotnet test SSMP/SSMP.Tests
 dotnet test BossRule.Tests
-dotnet test Launcher.Tests
-powershell -File Launcher/publish.ps1          # Launcher/publish/SilkboundLauncher.exe (single file)
+dotnet test net50/Net50.Tests
+powershell -File net50/scripts/test-local.ps1
+powershell -File net50/scripts/package-release.ps1 -Version 0.1.0
 ```
 
 What changed in each version is in [CHANGELOG.md](CHANGELOG.md).

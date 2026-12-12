@@ -12,6 +12,7 @@ using SSMP.Fsm;
 using SSMP.Game.Client.Entity.Action;
 using SSMP.Game.Client.Entity.Component;
 using SSMP.Networking.Client;
+using SSMP.Networking;
 using SSMP.Networking.Packet.Data;
 using SSMP.Util;
 using UnityEngine;
@@ -34,7 +35,7 @@ namespace SSMP.Game.Client.Entity;
 /// A networked entity that is either sending behaviour updates to the server or is entirely controlled by
 /// updates from the server.
 /// </summary>
-internal class Entity {
+internal partial class Entity {
     /// <summary>
     /// The scene object each client object made at the scene's root stands in for.
     /// </summary>
@@ -558,6 +559,7 @@ internal class Entity {
 
                 if (_hookedTypes.Add(action.GetType())) {
                     FsmActionHooks.RegisterFsmStateActionType(action.GetType(), OnActionEntered);
+                    FsmActionHooks.RegisterFsmStateActionExitType(action.GetType(), OnActionExited);
                 }
             }
         }
@@ -926,8 +928,24 @@ internal class Entity {
                     (byte) hookedEntityAction.StateIndex, (byte) hookedEntityAction.ActionIndex) ?? 0);
             }
 
+            Net50Runtime.PublishFsmAction(
+                this,
+                networkData,
+                hookedEntityAction.FsmIndex,
+                hookedEntityAction.StateIndex,
+                hookedEntityAction.ActionIndex);
+
             _netClient.UpdateManager.AddEntityData(Id, networkData);
         }
+    }
+
+    private void OnActionExited(FsmStateAction self) {
+        if (!_hookedActions.TryGetValue(self, out var hookedEntityAction) || _isControlled) return;
+        Net50Runtime.PublishActionFinished(
+            this,
+            hookedEntityAction.FsmIndex,
+            hookedEntityAction.StateIndex,
+            hookedEntityAction.ActionIndex);
     }
 
     /// <summary>

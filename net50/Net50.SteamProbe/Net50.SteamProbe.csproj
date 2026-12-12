@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Net50.Core\Net50.Core.csproj" />
+    <ProjectReference Include="..\Net50.Steam\Net50.Steam.csproj" />
+    <PackageReference Include="Silksong.GameLibs" Version="1.2.0-silksong1.0.30000" PrivateAssets="all" />
+    <Reference Include="com.rlabrecque.steamworks.net">
+      <HintPath>$(NuGetPackageRoot)silksong.gamelibs\1.2.0-silksong1.0.30000\ref\netstandard2.1\com.rlabrecque.steamworks.net.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+
+  <Target Name="CopySteamworksRuntime" AfterTargets="Build">
+    <Copy
+      SourceFiles="$(NuGetPackageRoot)silksong.gamelibs\1.2.0-silksong1.0.30000\ref\netstandard2.1\com.rlabrecque.steamworks.net.dll"
+      DestinationFolder="$(OutDir)" />
+  </Target>
+</Project>

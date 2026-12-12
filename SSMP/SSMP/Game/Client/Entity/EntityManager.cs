@@ -291,6 +291,12 @@ internal class EntityManager {
     }
 
     /// <summary>
+    /// Engine-side entities exposed to the net50 bridge without replacing the
+    /// existing SSMP packet/FSM path.
+    /// </summary>
+    internal IReadOnlyCollection<Entity> Net50Entities => _entities.Values;
+
+    /// <summary>
     /// Initialize the entity manager by initializing the processor and action hooks.
     /// </summary>
     public void Initialize() {

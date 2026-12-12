@@ -45,6 +45,11 @@
     </ItemGroup>
 
     <ItemGroup>
+        <ProjectReference Include="..\..\net50\Net50.Core\Net50.Core.csproj"/>
+        <ProjectReference Include="..\..\net50\Net50.Steam\Net50.Steam.csproj"/>
+    </ItemGroup>
+
+    <ItemGroup>
         <EmbeddedResource Include="Ui\Resources\Images\*.png"/>
         <EmbeddedResource Include="Ui\Resources\Images\*.dat"/>
         <EmbeddedResource Include="Resource\entity-registry.json"/>
@@ -59,9 +64,28 @@
         <PackageReference Include="BepInEx.Core" Version="5.4.21" IncludeAssets="compile" PrivateAssets="all"/>
         <PackageReference Include="Hamunii.BepInEx.AutoPlugin" Version="2.1.0" PrivateAssets="all"/>
         <PackageReference Include="UnityEngine.Modules" Version="6000.0.50" IncludeAssets="compile" PrivateAssets="all"/>
+        <PackageReference Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.3" PrivateAssets="all" Condition="'$(UseInstalledGameLibs)' == 'true'"/>
         <!--If you're unable resolve this dependency, check that you're using the nuget v3 package feed instead of v2.-->
-        <PackageReference Include="Silksong.GameLibs" Version="*-*" PrivateAssets="all"/>
+        <PackageReference Include="Silksong.GameLibs" Version="*-*" PrivateAssets="all" Condition="'$(UseInstalledGameLibs)' != 'true'"/>
         <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" PrivateAssets="all"/>
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(UseInstalledGameLibs)' == 'true'">
+        <Reference Include="Assembly-CSharp" HintPath="$(GameLibsDir)\Assembly-CSharp.dll" Private="false"/>
+        <Reference Include="Assembly-CSharp-firstpass" HintPath="$(GameLibsDir)\Assembly-CSharp-firstpass.dll" Private="false"/>
+        <Reference Include="PlayMaker" HintPath="$(GameLibsDir)\PlayMaker.dll" Private="false"/>
+        <Reference Include="com.rlabrecque.steamworks.net" HintPath="$(GameLibsDir)\com.rlabrecque.steamworks.net.dll" Private="false"/>
+        <Reference Include="Newtonsoft.Json" HintPath="$(GameLibsDir)\Newtonsoft.Json.dll" Private="false"/>
+        <Reference Include="TeamCherry.TK2D" HintPath="$(GameLibsDir)\TeamCherry.TK2D.dll" Private="false"/>
+        <Reference Include="TeamCherry.NestedFadeGroup" HintPath="$(GameLibsDir)\TeamCherry.NestedFadeGroup.dll" Private="false"/>
+        <Reference Include="TeamCherry.SharedUtils" HintPath="$(GameLibsDir)\TeamCherry.SharedUtils.dll" Private="false"/>
+        <Reference Include="TeamCherry.Localization" HintPath="$(GameLibsDir)\TeamCherry.Localization.dll" Private="false"/>
+        <Reference Include="UnityEngine.UI" HintPath="$(GameLibsDir)\UnityEngine.UI.dll" Private="false"/>
+        <Reference Include="Unity.TextMeshPro" HintPath="$(GameLibsDir)\Unity.TextMeshPro.dll" Private="false"/>
+        <Reference Include="Coffee.SoftMaskForUGUI" HintPath="$(GameLibsDir)\Coffee.SoftMaskForUGUI.dll" Private="false"/>
+        <Publicize Include="Assembly-CSharp" PublicizeTarget="All" PublicizeCompilerGenerated="false" IncludeOriginalAttributesAttribute="false" Strip="false"/>
+        <Publicize Include="PlayMaker" PublicizeTarget="All" PublicizeCompilerGenerated="false" IncludeOriginalAttributesAttribute="false" Strip="false"/>
+        <Publicize Include="TeamCherry.TK2D" PublicizeTarget="All" PublicizeCompilerGenerated="false" IncludeOriginalAttributesAttribute="false" Strip="false"/>
     </ItemGroup>
 
     <Target Name="CopyMod" AfterTargets="PostBuildEvent" Condition="'@(OutputDirectory)' != ''">
