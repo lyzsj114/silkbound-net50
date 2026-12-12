@@ -6,7 +6,11 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $repo = Split-Path -Parent $root
-$dotnetPath = (Resolve-Path (Join-Path $root $Dotnet)).Path
+$dotnetPath = if ([IO.Path]::IsPathRooted($Dotnet)) {
+    (Resolve-Path $Dotnet).Path
+} else {
+    (Resolve-Path (Join-Path $root $Dotnet)).Path
+}
 
 Push-Location $repo
 try {
