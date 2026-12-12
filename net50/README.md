@@ -15,7 +15,7 @@ Build and publish a release from a licensed Silksong installation:
 powershell -NoProfile -ExecutionPolicy Bypass `
   -File net50\scripts\package-release.ps1 `
   -Version 0.1.0 `
-  -RepositoryUrl https://github.com/<owner>/silkbound-net50
+  -RepositoryUrl https://github.com/lyzsj114/silkbound-net50
 ```
 
 See [`docs/release-and-deploy.md`](docs/release-and-deploy.md) for GitHub setup,

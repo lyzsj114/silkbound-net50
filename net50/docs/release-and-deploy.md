@@ -14,7 +14,7 @@ installed. The build does not copy game assemblies into the release ZIP.
 
 ```powershell
 gh auth login
-gh repo create <owner>/silkbound-net50 --public --source . --remote origin
+gh repo create lyzsj114/silkbound-net50 --public
 git push -u origin net50
 ```
 
@@ -44,7 +44,7 @@ Choose a net50 version independent from the upstream Silkbound version:
 powershell -NoProfile -ExecutionPolicy Bypass `
   -File net50\scripts\package-release.ps1 `
   -Version 0.1.0 `
-  -RepositoryUrl https://github.com/<owner>/silkbound-net50
+  -RepositoryUrl https://github.com/lyzsj114/silkbound-net50
 ```
 
 The package script:
@@ -65,7 +65,7 @@ in normal source commits.
 powershell -NoProfile -ExecutionPolicy Bypass `
   -File net50\scripts\publish-release.ps1 `
   -Version 0.1.0 `
-  -Repository <owner>/silkbound-net50 `
+  -Repository lyzsj114/silkbound-net50 `
   -Prerelease
 ```
 
@@ -74,7 +74,7 @@ The release tag is `net50-v0.1.0`. Existing installations can run:
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass `
   -File install.ps1 `
-  -Repository <owner>/silkbound-net50
+  -Repository lyzsj114/silkbound-net50
 ```
 
 That command downloads the latest release ZIP, backs up saves/plugins and updates
@@ -87,7 +87,7 @@ For a machine that already has the installer URL:
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass `
   -File install.ps1 `
-  -Repository <owner>/silkbound-net50
+  -Repository lyzsj114/silkbound-net50
 ```
 
 The installer preserves:

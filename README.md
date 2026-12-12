@@ -110,7 +110,7 @@ To update another machine later:
 ```powershell
 powershell -ExecutionPolicy Bypass `
   -File .\install.ps1 `
-  -Repository <owner>/silkbound-net50
+  -Repository lyzsj114/silkbound-net50
 ```
 
 Do not use the upstream Silkbound Launcher for this build. It follows the stable

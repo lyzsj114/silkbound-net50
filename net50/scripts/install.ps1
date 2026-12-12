@@ -1,7 +1,7 @@
 param(
     [string]$GameRoot = "",
     [string]$PackageZip = "",
-    [string]$Repository = "",
+    [string]$Repository = "lyzsj114/silkbound-net50",
     [switch]$NoSaveBackup,
     [switch]$Launch
 )
