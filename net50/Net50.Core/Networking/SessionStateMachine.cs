@@ -53,6 +53,21 @@ public sealed class SessionStateMachine
         Phase = SessionPhase.LoadingScene;
     }
 
+    /// <summary>
+    /// Adopts the host's authoritative scene and authority epochs when synchronizing
+    /// into a shared scene, preventing permanent epoch divergence after independent
+    /// scene transitions.
+    /// </summary>
+    public void AdoptScene(uint sceneEpoch, uint authorityEpoch, ulong sceneAuthorityId)
+    {
+        if (sceneAuthorityId == 0) throw new ArgumentOutOfRangeException(nameof(sceneAuthorityId));
+        RequirePhase(SessionPhase.Handshaking, SessionPhase.LoadingScene, SessionPhase.FullSnapshot, SessionPhase.Ready, SessionPhase.Playing);
+        SceneEpoch = sceneEpoch;
+        AuthorityEpoch = authorityEpoch;
+        SceneAuthorityId = sceneAuthorityId;
+        Phase = SessionPhase.LoadingScene;
+    }
+
     public void BeginFullSnapshot()
     {
         RequirePhase(SessionPhase.LoadingScene);
@@ -101,9 +116,17 @@ public sealed class SessionStateMachine
 
     public bool Accepts(PacketHeader header)
     {
-        if (Phase is not (SessionPhase.Ready or SessionPhase.Playing or SessionPhase.FullSnapshot))
+        if (Phase is not (SessionPhase.Handshaking or SessionPhase.LoadingScene or SessionPhase.Ready or SessionPhase.Playing or SessionPhase.FullSnapshot))
             return false;
         if (header.SessionEpoch != SessionEpoch) return false;
+
+        // Session-level control packets (scene handshakes and RTT probes) must pass
+        // even when scene/authority epochs have not yet converged.
+        if (header.Type is PacketType.Hello or PacketType.HelloAck or PacketType.SceneLoad or PacketType.Ping or PacketType.Pong)
+            return true;
+
+        if (Phase is not (SessionPhase.Ready or SessionPhase.Playing or SessionPhase.FullSnapshot))
+            return false;
         if (header.SceneEpoch != SceneEpoch) return false;
         if (header.AuthorityEpoch != AuthorityEpoch) return false;
         return header.SceneAuthorityId == SceneAuthorityId;

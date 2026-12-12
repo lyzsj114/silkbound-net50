@@ -81,6 +81,24 @@ public sealed class WorldTests
     }
 
     [Fact]
+    public void Checksum_Ignores_HostLocal_Tick_Revision_And_Presentation()
+    {
+        var hostSnapshot = Snapshot(hp: 80, tick: 120);
+        hostSnapshot.Revision = 450;
+        hostSnapshot.PositionX = 10.5f;
+        hostSnapshot.AnimationClipHash = 111;
+        hostSnapshot.AnimationTimeMs = 50;
+
+        var guestSnapshot = Snapshot(hp: 80, tick: 118);
+        guestSnapshot.Revision = 0;
+        guestSnapshot.PositionX = 10.2f;
+        guestSnapshot.AnimationClipHash = 222;
+        guestSnapshot.AnimationTimeMs = 15;
+
+        Assert.Equal(StateChecksum.ForEntity(hostSnapshot), StateChecksum.ForEntity(guestSnapshot));
+    }
+
+    [Fact]
     public void FsmEventTracker_Rejects_Replay_And_Old_Sequence()
     {
         var tracker = new FsmEventTracker();

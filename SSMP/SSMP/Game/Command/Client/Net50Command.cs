@@ -72,7 +72,7 @@ internal sealed class Net50Command : IClientCommand, ICommandWithDescription
                 Logger.Info("net50 stopped.");
                 break;
             case "status":
-                Logger.Info($"net50 running={Net50Runtime.IsRunning}");
+                Logger.Info($"net50 {Net50Runtime.GetStatusSummary()}");
                 break;
             default:
                 Logger.Error("Unknown net50 action.");

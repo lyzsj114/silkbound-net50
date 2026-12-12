@@ -27,6 +27,7 @@ public static class PacketCodec
         writer.WriteInt32(snapshot.MaxHp);
         writer.WriteSingle(snapshot.PositionX);
         writer.WriteSingle(snapshot.PositionY);
+        writer.WriteSingle(snapshot.ScaleX);
         writer.WriteUInt16(snapshot.FsmStateId);
         writer.WriteByte(snapshot.FsmPhase);
         writer.WriteInt32(snapshot.AnimationClipHash);
@@ -61,6 +62,7 @@ public static class PacketCodec
                 MaxHp = reader.ReadInt32(),
                 PositionX = reader.ReadSingle(),
                 PositionY = reader.ReadSingle(),
+                ScaleX = reader.ReadSingle(),
                 FsmStateId = reader.ReadUInt16(),
                 FsmPhase = reader.ReadByte(),
                 AnimationClipHash = reader.ReadInt32(),
@@ -377,6 +379,128 @@ public static class PacketCodec
                 reader.ReadUInt32(),
                 reader.ReadUInt32(),
                 (CombatResultReason)reader.ReadByte());
+            return reader.Remaining == 0;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return false;
+        }
+    }
+
+    public static byte[] SerializeSceneLoad(
+        string sceneName,
+        uint sessionEpoch,
+        uint sceneEpoch,
+        uint authorityEpoch,
+        ulong authority)
+    {
+        var writer = new PacketWriter(64 + (sceneName?.Length ?? 0));
+        writer.WriteHeader(new PacketHeader(
+            PacketType.SceneLoad,
+            sessionEpoch,
+            sceneEpoch,
+            authorityEpoch,
+            authority,
+            0,
+            sceneEpoch));
+        writer.WriteString(sceneName ?? string.Empty);
+        return writer.ToArray();
+    }
+
+    public static bool TryDeserializeSceneLoad(
+        byte[] data,
+        out string sceneName,
+        out PacketHeader header,
+        int offset = 0,
+        int length = -1)
+    {
+        sceneName = string.Empty;
+        header = default;
+        try
+        {
+            var reader = new PacketReader(data, offset, length);
+            header = reader.ReadHeader();
+            if (header.Type != PacketType.SceneLoad) return false;
+            sceneName = reader.ReadString();
+            return reader.Remaining == 0;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return false;
+        }
+    }
+
+    public static byte[] SerializePing(
+        ulong timestampMs,
+        uint sequence,
+        uint sessionEpoch,
+        uint sceneEpoch,
+        uint authorityEpoch,
+        ulong authority) =>
+        SerializeHeartbeat(PacketType.Ping, timestampMs, sequence, sessionEpoch, sceneEpoch, authorityEpoch, authority);
+
+    public static byte[] SerializePong(
+        ulong timestampMs,
+        uint sequence,
+        uint sessionEpoch,
+        uint sceneEpoch,
+        uint authorityEpoch,
+        ulong authority) =>
+        SerializeHeartbeat(PacketType.Pong, timestampMs, sequence, sessionEpoch, sceneEpoch, authorityEpoch, authority);
+
+    public static bool TryDeserializePing(byte[] data, out ulong timestampMs, out uint sequence, int offset = 0, int length = -1) =>
+        TryDeserializeHeartbeat(PacketType.Ping, data, out timestampMs, out sequence, offset, length);
+
+    public static bool TryDeserializePong(byte[] data, out ulong timestampMs, out uint sequence, int offset = 0, int length = -1) =>
+        TryDeserializeHeartbeat(PacketType.Pong, data, out timestampMs, out sequence, offset, length);
+
+    private static byte[] SerializeHeartbeat(
+        PacketType type,
+        ulong timestampMs,
+        uint sequence,
+        uint sessionEpoch,
+        uint sceneEpoch,
+        uint authorityEpoch,
+        ulong authority)
+    {
+        var writer = new PacketWriter(PacketHeader.Size + 8);
+        writer.WriteHeader(new PacketHeader(
+            type,
+            sessionEpoch,
+            sceneEpoch,
+            authorityEpoch,
+            authority,
+            0,
+            sequence));
+        writer.WriteUInt64(timestampMs);
+        return writer.ToArray();
+    }
+
+    private static bool TryDeserializeHeartbeat(
+        PacketType expectedType,
+        byte[] data,
+        out ulong timestampMs,
+        out uint sequence,
+        int offset,
+        int length)
+    {
+        timestampMs = 0;
+        sequence = 0;
+        try
+        {
+            var reader = new PacketReader(data, offset, length);
+            var header = reader.ReadHeader();
+            if (header.Type != expectedType) return false;
+            sequence = header.Sequence;
+            timestampMs = reader.ReadUInt64();
             return reader.Remaining == 0;
         }
         catch (InvalidOperationException)

@@ -30,6 +30,9 @@ internal static class Net50Runtime
 
     public static bool IsRunning => _synchronizer != null;
 
+    public static string GetStatusSummary() =>
+        _synchronizer == null ? "running=False" : $"running=True, {_synchronizer.GetStatusSummary()}";
+
     public static bool StartHost(EntityManager entityManager, SaveManager saveManager, ulong? authorityId = null)
     {
         if (!EnsureSteam()) return false;

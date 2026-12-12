@@ -121,4 +121,57 @@ public sealed class ProtocolTests
         Assert.Equal(worldEvent.Revision, actual.Revision);
         Assert.Equal(worldEvent.Payload, actual.Payload);
     }
+
+    [Fact]
+    public void EntitySnapshotCodec_RoundTrips_ScaleX()
+    {
+        var expected = new Net50.World.EntitySnapshot
+        {
+            Key = new Net50.World.EntityKey(42),
+            SessionEpoch = 1,
+            SceneEpoch = 2,
+            AuthorityEpoch = 3,
+            SceneAuthorityId = 999,
+            Tick = 10,
+            Revision = 5,
+            Hp = 75,
+            MaxHp = 100,
+            PositionX = 12.5f,
+            PositionY = -3.25f,
+            ScaleX = -1.5f,
+            FsmStateId = 17,
+            FsmPhase = 2,
+            AnimationClipHash = 888,
+            AnimationTimeMs = 240,
+            Flags = Net50.World.EntityFlags.Active | Net50.World.EntityFlags.Boss
+        };
+
+        var bytes = PacketCodec.SerializeEntitySnapshot(expected);
+        Assert.True(PacketCodec.TryDeserializeEntitySnapshot(bytes, out var actual));
+        Assert.Equal(expected.ScaleX, actual.ScaleX);
+        Assert.Equal(expected.Hp, actual.Hp);
+        Assert.Equal(expected.FsmStateId, actual.FsmStateId);
+        Assert.Equal(expected.Flags, actual.Flags);
+    }
+
+    [Fact]
+    public void SceneLoadAndPingPongCodec_RoundTrip()
+    {
+        var sceneBytes = PacketCodec.SerializeSceneLoad("Bone_04_Boss", 1, 5, 6, 777);
+        Assert.True(PacketCodec.TryDeserializeSceneLoad(sceneBytes, out var sceneName, out var header));
+        Assert.Equal("Bone_04_Boss", sceneName);
+        Assert.Equal(5u, header.SceneEpoch);
+        Assert.Equal(6u, header.AuthorityEpoch);
+        Assert.Equal(777ul, header.SceneAuthorityId);
+
+        var pingBytes = PacketCodec.SerializePing(123456UL, 9, 1, 5, 6, 777);
+        Assert.True(PacketCodec.TryDeserializePing(pingBytes, out var pingTs, out var pingSeq));
+        Assert.Equal(123456UL, pingTs);
+        Assert.Equal(9u, pingSeq);
+
+        var pongBytes = PacketCodec.SerializePong(123456UL, 9, 1, 5, 6, 777);
+        Assert.True(PacketCodec.TryDeserializePong(pongBytes, out var pongTs, out var pongSeq));
+        Assert.Equal(123456UL, pongTs);
+        Assert.Equal(9u, pongSeq);
+    }
 }

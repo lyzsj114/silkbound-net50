@@ -13,6 +13,7 @@ public sealed class EntitySnapshot
     public int MaxHp { get; set; }
     public float PositionX { get; set; }
     public float PositionY { get; set; }
+    public float ScaleX { get; set; } = 1f;
     public ushort FsmStateId { get; set; }
     public byte FsmPhase { get; set; }
     public int AnimationClipHash { get; set; }

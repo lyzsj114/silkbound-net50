@@ -13,7 +13,10 @@ namespace Net50.Steam;
 public sealed class SteamSocketsTransport : INetworkTransport
 {
     public const int DefaultVirtualPort = 0;
-    public const int MaxMessageSize = 1200;
+    public const int MaxUnreliableMessageSize = 1200;
+    public const int MaxReliableMessageSize = 64 * 1024;
+    // Kept for backward compatibility with existing callers/tests.
+    public const int MaxMessageSize = MaxUnreliableMessageSize;
 
     private readonly object _lock = new();
     private readonly Dictionary<HSteamNetConnection, NetworkPeerId> _peers = new();
@@ -126,37 +129,61 @@ public sealed class SteamSocketsTransport : INetworkTransport
         return (host, guest);
     }
 
-    public bool Send(
+    public unsafe bool Send(
         NetworkPeerId recipient,
         ReadOnlySpan<byte> data,
         DeliveryMethod delivery,
         NetworkChannel channel)
     {
-        if (!_isConnected || data.Length == 0 || data.Length > MaxMessageSize) return false;
+        var isUnreliable = delivery == DeliveryMethod.Unreliable || delivery == DeliveryMethod.Sequenced;
+        var maxSize = isUnreliable ? MaxUnreliableMessageSize : MaxReliableMessageSize;
+        if (!_isConnected || data.Length == 0 || data.Length > maxSize) return false;
 
         var connection = FindConnection(recipient);
         if (connection == HSteamNetConnection.Invalid) return false;
 
         // k_nSteamNetworkingSend_UnreliableNoDelay = 5
         // k_nSteamNetworkingSend_ReliableNoNagle = 9
-        var flags = delivery == DeliveryMethod.Unreliable || delivery == DeliveryMethod.Sequenced ? 5 : 9;
-        var bytes = data.ToArray();
-        var pointer = Marshal.AllocHGlobal(bytes.Length);
-        try
+        var flags = isUnreliable ? 5 : 9;
+        fixed (byte* pointer = data)
         {
-            Marshal.Copy(bytes, 0, pointer, bytes.Length);
             var result = SteamNetworkingSockets.SendMessageToConnection(
                 connection,
-                pointer,
-                (uint)bytes.Length,
+                (IntPtr)pointer,
+                (uint)data.Length,
                 flags,
                 out _);
             return result == EResult.k_EResultOK;
         }
-        finally
+    }
+
+    public bool TryGetConnectionQuality(out int pingMs, out float connectionQualityLocal)
+    {
+        pingMs = 0;
+        connectionQualityLocal = 1f;
+        if (!_isConnected) return false;
+
+        HSteamNetConnection connection = HSteamNetConnection.Invalid;
+        lock (_lock)
         {
-            Marshal.FreeHGlobal(pointer);
+            foreach (var conn in _peers.Keys)
+            {
+                connection = conn;
+                break;
+            }
         }
+
+        if (connection == HSteamNetConnection.Invalid) connection = _remoteConnection;
+        if (connection == HSteamNetConnection.Invalid) return false;
+
+        var status = default(SteamNetConnectionRealTimeStatus_t);
+        var laneStatus = default(SteamNetConnectionRealTimeLaneStatus_t);
+        if (SteamNetworkingSockets.GetConnectionRealTimeStatus(connection, ref status, 0, ref laneStatus) != EResult.k_EResultOK)
+            return false;
+
+        pingMs = Math.Max(0, status.m_nPing);
+        connectionQualityLocal = status.m_flConnectionQualityLocal;
+        return true;
     }
 
     public void Poll()
@@ -185,7 +212,7 @@ public sealed class SteamSocketsTransport : INetworkTransport
                 try
                 {
                     var message = SteamNetworkingMessage_t.FromIntPtr(messagePointer);
-                    if (message.m_cbSize <= 0 || message.m_cbSize > MaxMessageSize) continue;
+                    if (message.m_cbSize <= 0 || message.m_cbSize > MaxReliableMessageSize) continue;
 
                     var bytes = new byte[message.m_cbSize];
                     Marshal.Copy(message.m_pData, bytes, 0, bytes.Length);

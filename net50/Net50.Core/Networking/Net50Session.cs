@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using Net50.Protocol;
 using Net50.World;
 
@@ -14,11 +15,15 @@ public sealed class Net50Session : IDisposable
     private readonly INetworkTransport _transport;
     private readonly FsmEventTracker _fsmEventTracker = new();
     private readonly WorldRevisionLedger _worldEvents = new();
+    private readonly Func<ulong> _clockMs;
+    private uint _pingSequence;
     private bool _disposed;
 
     public SessionStateMachine Session { get; } = new();
     public INetworkTransport Transport => _transport;
     public bool IsHost { get; }
+    public int LastRttMs { get; private set; }
+    public int SmoothedJitterMs { get; private set; }
 
     public event Action<EntitySnapshot>? SnapshotReceived;
     public event Action<FsmEvent>? FsmEventReceived;
@@ -27,17 +32,23 @@ public sealed class Net50Session : IDisposable
     public event Action<WorldEvent, NetworkPeerId>? WorldEventReceived;
     public event Action<CombatIntent>? CombatIntentReceived;
     public event Action<CombatResult>? CombatResultReceived;
+    public event Action<string, PacketHeader, NetworkPeerId>? SceneLoadReceived;
+    public event Action<int>? RttUpdated;
     public event Action<NetworkPeerId>? PeerConnected;
     public event Action<NetworkPeerId>? PeerDisconnected;
 
-    public Net50Session(INetworkTransport transport, bool isHost)
+    public Net50Session(INetworkTransport transport, bool isHost, Func<ulong>? clockMs = null)
     {
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         IsHost = isHost;
+        _clockMs = clockMs ?? DefaultClockMs;
         _transport.DataReceived += OnDataReceived;
         _transport.PeerConnected += OnPeerConnected;
         _transport.PeerDisconnected += OnPeerDisconnected;
     }
+
+    private static ulong DefaultClockMs() =>
+        (ulong)(Stopwatch.GetTimestamp() * 1000.0 / Stopwatch.Frequency);
 
     public void BeginHandshake()
     {
@@ -54,6 +65,50 @@ public sealed class Net50Session : IDisposable
         Session.BeginFullSnapshot();
         Session.MarkReady();
         Session.BeginPlaying();
+    }
+
+    public void AdoptScene(uint sceneEpoch, uint authorityEpoch, ulong sceneAuthorityId)
+    {
+        _fsmEventTracker.Clear();
+        Session.AdoptScene(sceneEpoch, authorityEpoch, sceneAuthorityId);
+        Session.BeginFullSnapshot();
+        Session.MarkReady();
+        Session.BeginPlaying();
+    }
+
+    public bool SendSceneLoad(string sceneName)
+    {
+        if (Session.Phase is SessionPhase.Disconnected or SessionPhase.Failed) return false;
+        var data = PacketCodec.SerializeSceneLoad(
+            sceneName,
+            Session.SessionEpoch,
+            Session.SceneEpoch,
+            Session.AuthorityEpoch,
+            Session.SceneAuthorityId);
+        return Broadcast(data, DeliveryMethod.ReliableOrdered, NetworkChannel.Control);
+    }
+
+    public bool SendPing(ulong timestampMs)
+    {
+        if (Session.Phase is SessionPhase.Disconnected or SessionPhase.Failed) return false;
+        var data = PacketCodec.SerializePing(
+            timestampMs,
+            ++_pingSequence,
+            Session.SessionEpoch,
+            Session.SceneEpoch,
+            Session.AuthorityEpoch,
+            Session.SceneAuthorityId);
+        return Broadcast(data, DeliveryMethod.Unreliable, NetworkChannel.Control);
+    }
+
+    public void RecordPong(ulong sentTimestampMs, ulong nowTimestampMs)
+    {
+        if (nowTimestampMs < sentTimestampMs) return;
+        var rtt = (int)Math.Min(int.MaxValue, nowTimestampMs - sentTimestampMs);
+        var diff = Math.Abs(rtt - LastRttMs);
+        SmoothedJitterMs = LastRttMs == 0 ? 0 : (SmoothedJitterMs * 3 + diff) / 4;
+        LastRttMs = rtt;
+        RttUpdated?.Invoke(rtt);
     }
 
     public bool SendSnapshot(EntitySnapshot snapshot, DeliveryMethod delivery = DeliveryMethod.Unreliable)
@@ -156,40 +211,69 @@ public sealed class Net50Session : IDisposable
         if (!PacketHeader.TryRead(data.AsSpan(offset, length), out var header)) return;
         if (!Session.Accepts(header)) return;
 
-        if (PacketCodec.TryDeserializeEntitySnapshot(data, out var snapshot, offset, length))
+        switch (header.Type)
         {
-            SnapshotReceived?.Invoke(snapshot);
-            return;
+            case PacketType.EntitySnapshot:
+                if (PacketCodec.TryDeserializeEntitySnapshot(data, out var snapshot, offset, length))
+                    SnapshotReceived?.Invoke(snapshot);
+                break;
+
+            case PacketType.FsmEvent:
+                if (PacketCodec.TryDeserializeFsmEvent(data, out var fsmEvent, offset, length) &&
+                    _fsmEventTracker.TryAccept(fsmEvent))
+                    FsmEventReceived?.Invoke(fsmEvent);
+                break;
+
+            case PacketType.StateChecksum:
+                if (PacketCodec.TryDeserializeStateChecksum(data, out var checksums, out var checksumTick, offset, length))
+                    StateChecksumReceived?.Invoke(checksums, checksumTick);
+                break;
+
+            case PacketType.ResyncRequest:
+                if (PacketCodec.TryDeserializeResyncRequest(data, offset, length))
+                    ResyncRequested?.Invoke();
+                break;
+
+            case PacketType.WorldEvent:
+                if (PacketCodec.TryDeserializeWorldEvent(data, out var worldEvent, offset, length) &&
+                    _worldEvents.TryApply(worldEvent.ObjectKey, sender.Value, worldEvent.Revision))
+                    WorldEventReceived?.Invoke(worldEvent, sender);
+                break;
+
+            case PacketType.CombatIntent:
+                if (PacketCodec.TryDeserializeCombatIntent(data, out var intent, offset, length))
+                    CombatIntentReceived?.Invoke(intent);
+                break;
+
+            case PacketType.CombatResult:
+                if (PacketCodec.TryDeserializeCombatResult(data, out var result, offset, length))
+                    CombatResultReceived?.Invoke(result);
+                break;
+
+            case PacketType.SceneLoad:
+                if (PacketCodec.TryDeserializeSceneLoad(data, out var sceneName, out var sceneHeader, offset, length))
+                    SceneLoadReceived?.Invoke(sceneName, sceneHeader, sender);
+                break;
+
+            case PacketType.Ping:
+                if (PacketCodec.TryDeserializePing(data, out var pingTimestamp, out var pingSeq, offset, length))
+                {
+                    var pong = PacketCodec.SerializePong(
+                        pingTimestamp,
+                        pingSeq,
+                        Session.SessionEpoch,
+                        Session.SceneEpoch,
+                        Session.AuthorityEpoch,
+                        Session.SceneAuthorityId);
+                    _transport.Send(sender, pong, DeliveryMethod.Unreliable, NetworkChannel.Control);
+                }
+                break;
+
+            case PacketType.Pong:
+                if (PacketCodec.TryDeserializePong(data, out var echoedTimestamp, out _, offset, length))
+                    RecordPong(echoedTimestamp, _clockMs());
+                break;
         }
-
-        if (PacketCodec.TryDeserializeFsmEvent(data, out var fsmEvent, offset, length))
-        {
-            if (_fsmEventTracker.TryAccept(fsmEvent))
-                FsmEventReceived?.Invoke(fsmEvent);
-            return;
-        }
-
-        if (PacketCodec.TryDeserializeStateChecksum(data, out var checksums, out var checksumTick, offset, length))
-        {
-            StateChecksumReceived?.Invoke(checksums, checksumTick);
-            return;
-        }
-
-        if (PacketCodec.TryDeserializeResyncRequest(data, offset, length))
-            ResyncRequested?.Invoke();
-
-        if (PacketCodec.TryDeserializeWorldEvent(data, out var worldEvent, offset, length) &&
-            _worldEvents.TryApply(worldEvent.ObjectKey, sender.Value, worldEvent.Revision))
-            WorldEventReceived?.Invoke(worldEvent, sender);
-
-        if (PacketCodec.TryDeserializeCombatIntent(data, out var intent, offset, length))
-        {
-            CombatIntentReceived?.Invoke(intent);
-            return;
-        }
-
-        if (PacketCodec.TryDeserializeCombatResult(data, out var result, offset, length))
-            CombatResultReceived?.Invoke(result);
     }
 
     private bool Broadcast(byte[] data, DeliveryMethod delivery, NetworkChannel channel)

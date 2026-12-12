@@ -3,6 +3,7 @@
     <TargetFramework>netstandard2.1</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>Net50.Steam</RootNamespace>
     <AssemblyName>Net50.Steam</AssemblyName>
   </PropertyGroup>
