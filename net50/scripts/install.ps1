@@ -42,15 +42,21 @@ function Download-LatestPackage {
     if ([string]::IsNullOrWhiteSpace($Repo)) {
         throw "No release package was supplied and no -Repository owner/name was provided."
     }
-    $release = Invoke-RestMethod `
+    $releases = Invoke-RestMethod `
         -Headers @{ "User-Agent" = "SilkboundNet50-Installer" } `
-        -Uri "https://api.github.com/repos/$Repo/releases/latest"
+        -Uri "https://api.github.com/repos/$Repo/releases?per_page=20"
+    $release = $releases |
+        Where-Object {
+            -not $_.draft -and
+            ($_.assets | Where-Object { $_.name -like "SilkboundNet50-*.zip" })
+        } |
+        Select-Object -First 1
+    if (-not $release) {
+        throw "Repository $Repo does not have a published SilkboundNet50 ZIP."
+    }
     $asset = $release.assets |
         Where-Object { $_.name -like "SilkboundNet50-*.zip" } |
         Select-Object -First 1
-    if (-not $asset) {
-        throw "Repository $Repo does not have a SilkboundNet50 ZIP in its latest release."
-    }
 
     $downloadDir = Join-Path $env:TEMP "SilkboundNet50"
     New-Item -ItemType Directory -Force $downloadDir | Out-Null
@@ -63,9 +69,15 @@ function Download-LatestPackage {
         Select-Object -First 1
     $expectedHash = $null
     if ($hashAsset) {
-        $hashText = (Invoke-WebRequest -UseBasicParsing `
+        $hashContent = (Invoke-WebRequest -UseBasicParsing `
             -Headers @{ "User-Agent" = "SilkboundNet50-Installer" } `
-            -Uri $hashAsset.browser_download_url).Content.Trim()
+            -Uri $hashAsset.browser_download_url).Content
+        $hashText = if ($hashContent -is [byte[]]) {
+            [Text.Encoding]::UTF8.GetString($hashContent)
+        } else {
+            [string]$hashContent
+        }
+        $hashText = $hashText.Trim()
         $expectedHash = ($hashText -split '\s+')[0].ToLowerInvariant()
     }
     return [pscustomobject]@{
